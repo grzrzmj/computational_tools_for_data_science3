@@ -1,2 +1,1 @@
-# computational_tools_for_data_science15
-Group 15 - Computational Tools For Data Science
+# Welcome to Group 15 repo for Computational Tools For Data Science
