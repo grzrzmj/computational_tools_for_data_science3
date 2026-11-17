@@ -12,6 +12,7 @@ computational_tools_for_data_science3/
 │   └── sample/            small sample for the graders (in git)
 ├── notebooks/             where results and figures are shown
 │   └── final.ipynb        submission notebook, calls code in src/
+│   └── inspection.ipynb   for checking stuff
 ├── src/                   code 
 │   ├── __init__.py        make src importable from notebooks
 │   ├── collect.py         download edits from Wikimedia
