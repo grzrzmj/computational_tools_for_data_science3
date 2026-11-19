@@ -20,7 +20,7 @@ computational_tools_for_data_science3/
 │   ├── evaluate.py        score each method against the bot labels
 │   ├── features.py        behaviour numbers for each user
 │   ├── graph.py           co-edit graph and Louvain clustering <- course feature graph clustering algorythms
-│   ├── labels.py          which accounts are flagged as bots
+│   ├── labels.py          flagging
 │   ├── load.py            read and cleans the collected data
 │   ├── lsh.py             minHash and LSH to find similar editors <- course feature lsh and minhash
 │   └── if.py              isolation Forest <- the thing from outside the course
