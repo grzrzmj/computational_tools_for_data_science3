@@ -23,7 +23,7 @@ computational_tools_for_data_science3/
 │   ├── labels.py          flagging
 │   ├── load.py            read and cleans the collected data
 │   ├── lsh.py             minHash and LSH to find similar editors <- course feature lsh and minhash
-│   └── if.py              isolation Forest <- the thing from outside the course
+│   └── isoforest.py              isolation Forest <- the thing from outside the course
 └── tests/                 code tests
     ├── conftest.py        fake data shared by the tests
     ├── test_lsh.py        test for the LSH code
