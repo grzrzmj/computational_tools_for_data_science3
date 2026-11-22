@@ -15,18 +15,6 @@ Usage:
     out["scores"]
     out["groups"]
     out["pairs"]
-
-Pipeline:
-    1. Build shingles for each account.
-    2. Generate MinHash signatures.
-    3. Divide signatures into bands and rows.
-    4. Find candidate pairs using LSH.
-    5. Calculate estimated and exact Jaccard similarity.
-    6. Keep pairs using exact Jaccard threshold.
-    7. Generate groups and account scores.
-
-Labels are not used in candidate generation.
-They are only used for evaluation.
 """
 
 from __future__ import annotations
