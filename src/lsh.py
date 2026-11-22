@@ -1,7 +1,3 @@
-
-
-
-
 """MinHash + Locality-Sensitive Hashing (LSH):
 Find Wikipedia accounts that edit almost the same pages.
 
