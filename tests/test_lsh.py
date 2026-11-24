@@ -3,245 +3,285 @@
 
 
 
-import numpy as np
+
 import pandas as pd
+import pytest
 
-from src.lsh import (
-    shingle,
-    build_docs,
-    minhash,
-    minhash_signature,
-    build_signatures,
-    jaccard,
-    estimated_jaccard,
-    s_curve,
-    lsh_candidates,
-    similar_lsh,
-    groups_from_pairs,
-    account_scores,
-    comparison_efficiency,
-    run_lsh,
-    score_accounts,
-    find_groups,
-)
+from src import lsh
 
 
-def _make_edit(user, title, namespace=0):
+# ============================================================
+# 1. TEST DATA
+# ============================================================
+
+@pytest.fixture
+def sample_documents():
+
     return {
-        "event_id": f"{user}-{title}",
-        "user": user,
-        "title": title,
-        "namespace": namespace,
-        "bot": False,
-        "is_temp": False,
+        "User_A": {"Page1", "Page2", "Page3", "Page4"},
+        "User_B": {"Page1", "Page2", "Page3", "Page4"},
+        "User_C": {"Page1", "Page2", "Page5"},
+        "User_D": {"Page10", "Page11", "Page12"},
     }
 
 
-def test_shingle_and_build_docs():
-    assert shingle(1, ["A", "B", "C"]) == {"A", "B", "C"}
-    assert shingle(2, ["A", "B", "C"]) == {"A | B", "B | C"}
+# ============================================================
+# 2. TEST JACCARD SIMILARITY
+# ============================================================
 
-    edits = pd.DataFrame([
-        _make_edit("Alice", "A"),
-        _make_edit("Alice", "B"),
-        _make_edit("Alice", "C"),
-        _make_edit("Bob", "A"),
-        _make_edit("Bob", "B"),
-        _make_edit("Bob", "C"),
-        _make_edit("Charlie", "X"),
-        _make_edit("Charlie", "Y"),
-        _make_edit("Charlie", "Z"),
-    ])
+def test_identical_sets():
 
-    docs = build_docs(edits, min_shingles=2)
+    set1 = {"A", "B", "C"}
+    set2 = {"A", "B", "C"}
 
-    assert set(docs) == {"Alice", "Bob", "Charlie"}
-    assert docs["Alice"] == {"A", "B", "C"}
-    assert docs["Alice"] == docs["Bob"]
-
-    docs_q2 = build_docs(edits, q=2, min_shingles=2)
-    assert docs_q2["Alice"] == {"A | B", "B | C"}
+    assert lsh.jaccard_similarity(set1, set2) == 1.0
 
 
-def test_minhash_and_signatures():
-    shingles = {"A", "B", "C", "D"}
+def test_completely_different_sets():
 
-    h = minhash(shingles, seed=1)
-    assert isinstance(h, (int, np.integer))
+    set1 = {"A", "B"}
+    set2 = {"C", "D"}
 
-    signature = minhash_signature(shingles, k=100)
-    assert len(signature) == 100
-    assert signature.dtype == np.int64
-
-    docs = {
-        "Alice": {"A", "B", "C"},
-        "Bob": {"A", "B", "C"},
-        "Charlie": {"X", "Y", "Z"},
-    }
-
-    signatures = build_signatures(docs, k=100)
-
-    assert set(signatures) == set(docs)
-    assert len(signatures["Alice"]) == 100
-    np.testing.assert_array_equal(signatures["Alice"], signatures["Bob"])
+    assert lsh.jaccard_similarity(set1, set2) == 0.0
 
 
-def test_jaccard_and_estimated_jaccard():
-    assert jaccard({"A", "B"}, {"A", "B"}) == 1.0
-    assert jaccard({"A", "B"}, {"B", "C"}) == 1 / 3
-    assert jaccard({"A"}, {"B"}) == 0.0
-    assert jaccard(set(), set()) == 0.0
+def test_partially_similar_sets():
 
-    sig_a = np.array([1, 2, 3, 4, 5])
-    sig_b = np.array([1, 2, 8, 4, 9])
+    set1 = {"A", "B", "C"}
+    set2 = {"A", "B", "D"}
 
-    assert estimated_jaccard(sig_a, sig_b) == 0.6
+    assert lsh.jaccard_similarity(set1, set2) == pytest.approx(0.5)
 
 
-def test_s_curve_and_lsh_candidates():
-    probability = s_curve(0.8, bands=25, rows=4)
+def test_empty_sets():
 
-    assert 0 <= probability <= 1
-    assert probability > s_curve(0.2, bands=25, rows=4)
-
-    signatures = {
-        "Alice": np.array([1, 2, 3, 4]),
-        "Bob": np.array([1, 2, 3, 4]),
-        "Charlie": np.array([8, 9, 10, 11]),
-    }
-
-    candidates = lsh_candidates(signatures, bands=2, rows=2)
-
-    assert ("Alice", "Bob") in candidates
+    assert lsh.jaccard_similarity(set(), set()) == 0.0
 
 
-def test_similar_lsh_and_groups():
-    docs = {
-        "Alice": {"A", "B", "C", "D"},
-        "Bob": {"A", "B", "C", "D"},
-        "Charlie": {"X", "Y", "Z", "W"},
-    }
+# ============================================================
+# 3. TEST DATA PREPARATION
+# ============================================================
 
-    signatures = {
-        "Alice": np.array([1, 2, 3, 4]),
-        "Bob": np.array([1, 2, 3, 4]),
-        "Charlie": np.array([8, 9, 10, 11]),
-    }
+def test_prepare_documents():
 
-    stats = {}
+    edits = pd.DataFrame({
+        "user": ["A", "A", "A", "B", "B", "B"],
+        "title": [
+            "Page1", "Page2", "Page3",
+            "Page1", "Page4", "Page5"
+        ],
+        "namespace": [0, 0, 0, 0, 0, 0]
+    })
 
-    pairs = similar_lsh(
-        docs,
+    documents = lsh.prepare_documents(edits)
+
+    assert "A" in documents
+    assert "B" in documents
+
+    assert len(documents["A"]) == 3
+    assert len(documents["B"]) == 3
+
+
+def test_prepare_documents_removes_non_article_pages(monkeypatch):
+
+    monkeypatch.setattr(lsh, "MIN_PAGES", 2)
+
+    edits = pd.DataFrame({
+        "user": ["A", "A", "B", "B"],
+        "title": ["Page1", "Page2", "Page3", "Page4"],
+        "namespace": [0, 0, 1, 1]
+    })
+
+    documents = lsh.prepare_documents(edits)
+
+    assert "A" in documents
+    assert "B" not in documents
+
+
+# ============================================================
+# 4. TEST EXACT JACCARD PAIR DETECTION
+# ============================================================
+
+def test_find_jaccard_pairs(sample_documents, monkeypatch):
+
+    monkeypatch.setattr(lsh, "THRESHOLD", 0.5)
+
+    results, elapsed = lsh.find_jaccard_pairs(
+        sample_documents
+    )
+
+    assert not results.empty
+
+    pairs = set(
+        zip(results["user1"], results["user2"])
+    )
+
+    assert ("User_A", "User_B") in pairs
+
+    assert elapsed >= 0
+
+    assert all(
+        results["jaccard"] >= 0.5
+    )
+
+
+# ============================================================
+# 5. TEST MINHASH SIGNATURE CREATION
+# ============================================================
+
+def test_create_minhash_signatures(sample_documents):
+
+    signatures, elapsed = lsh.create_minhash_signatures(
+        sample_documents
+    )
+
+    assert len(signatures) == len(sample_documents)
+
+    assert "User_A" in signatures
+    assert "User_B" in signatures
+
+    assert elapsed >= 0
+
+
+def test_identical_users_have_identical_signatures(sample_documents):
+
+    signatures, _ = lsh.create_minhash_signatures(
+        sample_documents
+    )
+
+    similarity = signatures["User_A"].jaccard(
+        signatures["User_B"]
+    )
+
+    assert similarity == 1.0
+
+
+# ============================================================
+# 6. TEST LSH PAIR DETECTION
+# ============================================================
+
+def test_lsh_finds_identical_users(sample_documents, monkeypatch):
+
+    monkeypatch.setattr(lsh, "THRESHOLD", 0.5)
+
+    signatures, _ = lsh.create_minhash_signatures(
+        sample_documents
+    )
+
+    results, elapsed, candidates = lsh.find_lsh_pairs(
         signatures,
-        threshold=0.8,
-        bands=2,
-        rows=2,
-        stats=stats,
+        sample_documents
     )
 
-    assert len(pairs) == 1
-    assert pairs[0][0:2] == ("Alice", "Bob")
-    assert pairs[0][2] == 1.0
-    assert stats["candidates"] == 1
-    assert stats["pass_exact"] == 1
+    pair = tuple(sorted(("User_A", "User_B")))
 
-    test_pairs = [
-        ("Alice", "Bob", 0.9),
-        ("Bob", "Charlie", 0.8),
-        ("David", "Eve", 0.7),
+    assert pair in candidates
+
+    assert pair in set(
+        zip(results["user1"], results["user2"])
+    )
+
+    assert elapsed >= 0
+
+
+# ============================================================
+# 7. TEST JACCARD AND LSH COMPARISON
+# ============================================================
+
+def test_compare_methods():
+
+    jaccard_results = pd.DataFrame({
+        "user1": ["A", "A", "B"],
+        "user2": ["B", "C", "C"],
+        "jaccard": [0.9, 0.7, 0.6]
+    })
+
+    lsh_results = pd.DataFrame({
+        "user1": ["A", "A"],
+        "user2": ["B", "C"],
+        "jaccard": [0.9, 0.7]
+    })
+
+    summary = lsh.compare_methods(
+        jaccard_results,
+        lsh_results
+    )
+
+    assert summary["jaccard_pairs"] == 3
+    assert summary["lsh_pairs"] == 2
+    assert summary["common_pairs"] == 2
+    assert summary["missed_pairs"] == 1
+
+    assert summary["lsh_recall"] == pytest.approx(2 / 3)
+
+
+# ============================================================
+# 8. TEST BOT AND SOCKPUPPET CLASSIFICATION
+# ============================================================
+
+def test_check_account_labels():
+
+    results = pd.DataFrame({
+        "user1": ["Bot_A", "User_A"],
+        "user2": ["User_A", "User_B"],
+        "jaccard": [0.9, 0.8],
+        "shared_pages": [5, 4]
+    })
+
+    lab = pd.DataFrame({
+        "user": ["Bot_A", "User_A", "User_B"],
+        "is_bot": [True, False, False],
+        "label": ["bot", "normal", "harmful"],
+        "sockmaster": [None, "User_B", None]
+    })
+
+    output = lsh.check_account_labels(
+        results,
+        lab
+    )
+
+    assert output["bot_related"].sum() == 1
+
+    assert output["harmful_related"].sum() == 1
+
+    assert output["known_sockpuppet_relationship"].sum() == 1
+
+
+# ============================================================
+# 9. TEST THAT LABELS ARE ADDED TO RESULTS
+# ============================================================
+
+def test_label_columns_are_created():
+
+    results = pd.DataFrame({
+        "user1": ["A"],
+        "user2": ["B"],
+        "jaccard": [0.8],
+        "shared_pages": [4]
+    })
+
+    lab = pd.DataFrame({
+        "user": ["A", "B"],
+        "is_bot": [True, False],
+        "label": ["bot", "normal"],
+        "sockmaster": [None, None]
+    })
+
+    output = lsh.check_account_labels(
+        results,
+        lab
+    )
+
+    expected_columns = [
+        "user1_is_bot",
+        "user2_is_bot",
+        "user1_label",
+        "user2_label",
+        "bot_related",
+        "harmful_related",
+        "known_sockpuppet_relationship"
     ]
 
-    groups = groups_from_pairs(test_pairs)
+    for column in expected_columns:
 
-    assert {"Alice", "Bob", "Charlie"} in groups
-    assert {"David", "Eve"} in groups
-
-
-def test_account_scores_and_comparison_efficiency():
-    pairs = [
-        ("Alice", "Bob", 0.9),
-        ("Bob", "Charlie", 0.7),
-    ]
-
-    scores = account_scores(
-        pairs,
-        ["Alice", "Bob", "Charlie", "David"]
-    )
-
-    assert scores["Alice"] == 0.9
-    assert scores["Bob"] == 0.9
-    assert scores["Charlie"] == 0.7
-    assert scores["David"] == 0.0
-    assert scores.name == "lsh_score"
-
-    result = comparison_efficiency(
-        n_accounts=100,
-        candidate_pairs=50,
-    )
-
-    assert result["brute_force_pairs"] == 4950
-    assert result["lsh_comparisons"] == 50
-    assert result["reduction_percent"] > 0
-    assert result["comparison_ratio"] == 50 / 4950
-
-
-def test_run_lsh_pipeline():
-    rows = []
-
-    for user in ["Alice", "Bob"]:
-        for i in range(30):
-            rows.append(_make_edit(user, f"Page{i}"))
-
-    for i in range(30):
-        rows.append(_make_edit("Charlie", f"Other{i}"))
-
-    edits = pd.DataFrame(rows)
-
-    result = run_lsh(
-        edits,
-        min_shingles=3,
-        threshold=0.8,
-    )
-
-    assert "documents" in result
-    assert "signatures" in result
-    assert "pairs" in result
-    assert "groups" in result
-    assert "scores" in result
-    assert "stats" in result
-
-    assert "Alice" in result["documents"]
-    assert "Bob" in result["documents"]
-    assert result["num_hashes"] == result["bands"] * result["rows"]
-
-    assert isinstance(result["scores"], pd.Series)
-    assert result["scores"].name == "lsh_score"
-
-
-def test_score_accounts_and_find_groups():
-    rows = []
-
-    for user in ["Alice", "Bob"]:
-        for i in range(20):
-            rows.append(_make_edit(user, f"Page{i}"))
-
-    for i in range(20):
-        rows.append(_make_edit("Charlie", f"Other{i}"))
-
-    edits = pd.DataFrame(rows)
-
-    scores = score_accounts(
-        edits,
-        min_shingles=3,
-        threshold=0.8,
-    )
-
-    groups = find_groups(
-        edits,
-        min_shingles=3,
-        threshold=0.8,
-    )
-
-    assert isinstance(scores, pd.Series)
-    assert scores.name == "lsh_score"
-    assert isinstance(groups, list)
+        assert column in output.columns
