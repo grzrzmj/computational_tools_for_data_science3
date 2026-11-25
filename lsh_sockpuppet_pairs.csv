@@ -1,6 +1,0 @@
-user1,user2,jaccard_similarity,user1_bot,user2_bot,user1_label,user2_label,either_bot,both_bots,either_harmful,both_harmful,same_sockpuppet_group
-~2026-60661-61,~2026-60797-83,0.75,False,False,harmful,harmful,False,False,True,True,True
-Funolon,Kragthar,0.35,False,False,harmful,harmful,False,False,True,True,True
-~2026-60625-30,~2026-60712-26,0.5555555555555556,False,False,harmful,harmful,False,False,True,True,True
-~2026-60310-50,~2026-60698-53,0.3333333333333333,False,False,harmful,harmful,False,False,True,True,True
-~2026-60488-27,~2026-60841-18,1.0,False,False,harmful,harmful,False,False,True,True,True
