@@ -1,2 +1,0 @@
-user1,user2,jaccard_similarity,user1_bot,user2_bot,user1_label,user2_label,either_bot,both_bots,either_harmful,both_harmful,same_sockpuppet_group
-FACBot,Ian Rose,0.3,True,False,bot,normal,True,False,False,False,False
