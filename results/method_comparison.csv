@@ -1,3 +1,0 @@
-method,execution_time_seconds,similar_pairs
-Exact Jaccard,675.8667117000005,8249
-LSH (including MinHash signatures),17.01548040000489,5545
