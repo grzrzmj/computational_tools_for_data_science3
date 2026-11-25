@@ -21,14 +21,11 @@ import mmh3
 import numpy as np
 import pandas as pd
 from datasketch import MinHash, MinHashLSH
+
 from src.load import load_edits, load_blocks
-from src import labels
+from src import label
 
-
-# ============================================================
 # PARAMETERS
-# ============================================================
-
 NUM_PERM = 128
 
 # Jaccard similarity threshold
@@ -40,10 +37,7 @@ MIN_PAGES = 3
 OUTPUT_DIR = "results"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-
-# ============================================================
 # 1. LOAD AND PREPARE DATA
-# ============================================================
 
 def prepare_documents(edits):
 
@@ -79,11 +73,8 @@ def prepare_documents(edits):
     print(f"Accounts analysed: {len(documents):,}")
 
     return documents
-
-
-# ============================================================
+    
 # 2. EXACT JACCARD SIMILARITY
-# ============================================================
 
 def jaccard_similarity(set1, set2):
 
@@ -95,10 +86,7 @@ def jaccard_similarity(set1, set2):
 
     return intersection / union
 
-
-# ============================================================
 # 3. FIND SIMILAR PAIRS USING EXACT JACCARD
-# ============================================================
 
 def find_jaccard_pairs(documents):
 
@@ -150,11 +138,8 @@ def find_jaccard_pairs(documents):
     print(f"Similar pairs found: {len(results_df):,}")
 
     return results_df, elapsed
-
-
-# ============================================================
+    
 # 4. CREATE MINHASH SIGNATURES
-# ============================================================
 
 def create_minhash_signatures(documents):
 
@@ -183,10 +168,7 @@ def create_minhash_signatures(documents):
 
     return signatures, elapsed
 
-
-# ============================================================
 # 5. FIND SIMILAR PAIRS USING LSH
-# ============================================================
 
 def find_lsh_pairs(signatures, documents):
 
@@ -259,10 +241,7 @@ def find_lsh_pairs(signatures, documents):
 
     return results_df, elapsed, candidate_pairs
 
-
-# ============================================================
 # 6. COMPARE JACCARD AND LSH RESULTS
-# ============================================================
 
 def compare_methods(jaccard_results, lsh_results):
 
@@ -310,10 +289,7 @@ def compare_methods(jaccard_results, lsh_results):
         "lsh_recall": recall
     }
 
-
-# ============================================================
 # 7. CHECK BOT AND SOCKPUPPET LABELS
-# ============================================================
 
 def check_account_labels(results, lab):
 
@@ -439,11 +415,8 @@ def check_account_labels(results, lab):
     )
 
     return output
-
-
-# ============================================================
+    
 # 8. MAIN PROGRAM
-# ============================================================
 
 def main():
 
@@ -465,43 +438,33 @@ def main():
     # Prepare account page sets
     documents = prepare_documents(edits)
 
-    # --------------------------------------------------------
     # Exact Jaccard
-    # --------------------------------------------------------
 
     jaccard_results, jaccard_time = find_jaccard_pairs(
         documents
     )
-
-    # --------------------------------------------------------
+ 
     # MinHash signatures
-    # --------------------------------------------------------
 
     signatures, signature_time = create_minhash_signatures(
         documents
     )
 
-    # --------------------------------------------------------
     # LSH
-    # --------------------------------------------------------
-
+   
     lsh_results, lsh_time, candidate_pairs = find_lsh_pairs(
         signatures,
         documents
     )
-
-    # --------------------------------------------------------
+   
     # Compare methods
-    # --------------------------------------------------------
 
     comparison = compare_methods(
         jaccard_results,
         lsh_results
     )
 
-    # --------------------------------------------------------
-    # Check bots and sockpuppets
-    # --------------------------------------------------------
+    # Check bots and sockpuppet
 
     labelled_results = check_account_labels(
         lsh_results,
@@ -527,9 +490,7 @@ def main():
             f"{labelled_results['known_sockpuppet_relationship'].sum():,}"
         )
 
-    # --------------------------------------------------------
     # Save results
-    # --------------------------------------------------------
 
     jaccard_results.to_csv(
         os.path.join(OUTPUT_DIR, "jaccard_similar_pairs.csv"),
@@ -546,9 +507,7 @@ def main():
         index=False
     )
 
-    # --------------------------------------------------------
     # Save comparison summary
-    # --------------------------------------------------------
 
     summary = pd.DataFrame([
         {
@@ -568,9 +527,7 @@ def main():
         index=False
     )
 
-    # --------------------------------------------------------
     # Final summary
-    # --------------------------------------------------------
 
     overall_time = time.perf_counter() - overall_start
 
