@@ -1,118 +1,122 @@
+<<<<<<< HEAD
 """MinHash + Locality-Sensitive Hashing (LSH):
 Find Wikipedia accounts that edit almost the same pages.
 Usage:
     from src.load import load_edits
     from src.lsh import run_lsh, score_accounts, find_groups
+=======
 
-    edits = load_edits()
-    out = run_lsh(edits)
+""" Find Wikipedia accounts that edit similar pages using MinHash and LSH."""
+>>>>>>> 94162b4 (Update LSH implementation)
 
-    out["scores"]
-    out["groups"]
-    out["pairs"]
-"""
-
-from __future__ import annotations
-import os
 import time
 from itertools import combinations
-from collections import defaultdict
-import mmh3
-import numpy as np
+
 import pandas as pd
 from datasketch import MinHash, MinHashLSH
+
 from src.load import load_edits, load_blocks
 from src import labels
 
 
-# ============================================================
-# PARAMETERS
-# ============================================================
+# ---------- settings ----------
 
 NUM_PERM = 128
-
-# Jaccard similarity threshold
 THRESHOLD = 0.10
-
-# Minimum number of unique pages per account
 MIN_PAGES = 3
-
-OUTPUT_DIR = "results"
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+ARTICLE_NAMESPACE = 0
 
 
-# ============================================================
-# 1. LOAD AND PREPARE DATA
-# ============================================================
+# ---------- preparing account documents ----------
 
 def prepare_documents(edits):
+    """
+    Represent each account as a set of unique article pages.
 
-    data = edits.copy()
+    Only namespace 0 (Wikipedia articles) is included.
+    Accounts with fewer than MIN_PAGES are excluded.
+    """
+
+    required_columns = {"user", "title", "namespace"}
+    missing = required_columns - set(edits.columns)
+
+    if missing:
+        raise ValueError(f"Missing columns in edits: {missing}")
+
+    data = edits[["user", "title", "namespace"]].copy()
 
     data = data.dropna(subset=["user", "title"])
+
+    data["user"] = data["user"].astype(str)
 
     data["namespace"] = pd.to_numeric(
         data["namespace"],
         errors="coerce"
     )
 
-    # Only Wikipedia article edits
-    data = data[data["namespace"] == 0]
+    data = data.dropna(subset=["namespace"])
 
-    data["user"] = data["user"].astype(str)
-    data["title"] = data["title"].astype(str)
+    # Keep only article pages.
+    data = data[
+        data["namespace"] == ARTICLE_NAMESPACE
+    ]
 
-    # Each account is represented by its unique edited pages
+    # Remove duplicate account-page combinations.
+    data = data.drop_duplicates(
+        subset=["user", "title"]
+    )
+
+    # Create one set of pages for each account.
     documents = (
         data.groupby("user")["title"]
         .apply(set)
         .to_dict()
     )
 
-    # Remove accounts with too few pages
+    # Remove accounts with fewer than MIN_PAGES.
     documents = {
         user: pages
         for user, pages in documents.items()
         if len(pages) >= MIN_PAGES
     }
 
-    print(f"Accounts analysed: {len(documents):,}")
-
     return documents
 
 
-# ============================================================
-# 2. EXACT JACCARD SIMILARITY
-# ============================================================
+# ---------- exact Jaccard similarity ----------
 
 def jaccard_similarity(set1, set2):
+    """
+    Calculate exact Jaccard similarity between two sets.
 
-    intersection = len(set1 & set2)
-    union = len(set1 | set2)
+    Jaccard similarity = intersection / union
+    """
 
-    if union == 0:
+    union = set1 | set2
+
+    if not union:
         return 0.0
 
-    return intersection / union
+    intersection = set1 & set2
 
+    return len(intersection) / len(union)
 
-# ============================================================
-# 3. FIND SIMILAR PAIRS USING EXACT JACCARD
-# ============================================================
 
 def find_jaccard_pairs(documents):
+    """
+    Compare every possible pair of accounts using
+    exact Jaccard similarity.
+    """
 
-    print("\nRunning exact Jaccard comparison...")
+    start = time.perf_counter()
 
     users = list(documents.keys())
-
-    results = []
 
     total_pairs = len(users) * (len(users) - 1) // 2
 
     print(f"Total account pairs to compare: {total_pairs:,}")
 
-    start = time.perf_counter()
+    results = []
 
     for user1, user2 in combinations(users, 2):
 
@@ -136,61 +140,61 @@ def find_jaccard_pairs(documents):
 
     elapsed = time.perf_counter() - start
 
-    results_df = pd.DataFrame(results)
-
-    if not results_df.empty:
-
-        results_df = results_df.sort_values(
+    result_df = pd.DataFrame(
+        results,
+        columns=[
+            "user1",
+            "user2",
             "jaccard",
-            ascending=False
-        )
+            "shared_pages"
+        ]
+    )
 
     print(f"Jaccard execution time: {elapsed:.2f} seconds")
+    print(f"Similar pairs found: {len(result_df):,}")
 
-    print(f"Similar pairs found: {len(results_df):,}")
-
-    return results_df, elapsed
+    return result_df, elapsed
 
 
-# ============================================================
-# 4. CREATE MINHASH SIGNATURES
-# ============================================================
+# ---------- creating MinHash signatures ----------
 
 def create_minhash_signatures(documents):
-
-    print("\nCreating MinHash signatures...")
-
-    signatures = {}
+    """
+    Create one MinHash signature for each account.
+    """
 
     start = time.perf_counter()
 
+    signatures = {}
+
     for user, pages in documents.items():
 
-        signature = MinHash(num_perm=NUM_PERM)
+        minhash = MinHash(num_perm=NUM_PERM)
 
-        signature.update_batch([
-            page.encode("utf-8")
-            for page in pages
-        ])
+        for page in pages:
 
-        signatures[user] = signature
+            minhash.update(
+                str(page).encode("utf-8")
+            )
+
+        signatures[user] = minhash
 
     elapsed = time.perf_counter() - start
 
     print(f"Signatures created: {len(signatures):,}")
-
     print(f"Signature creation time: {elapsed:.2f} seconds")
 
     return signatures, elapsed
 
 
-# ============================================================
-# 5. FIND SIMILAR PAIRS USING LSH
-# ============================================================
+# ---------- finding similar pairs using LSH ----------
 
 def find_lsh_pairs(signatures, documents):
+    """
+    Use LSH to find candidate account pairs.
 
-    print("\nRunning LSH comparison...")
+    Verify every candidate using exact Jaccard similarity.
+    """
 
     start = time.perf_counter()
 
@@ -199,74 +203,84 @@ def find_lsh_pairs(signatures, documents):
         num_perm=NUM_PERM
     )
 
+    # Insert signatures into the LSH index.
     for user, signature in signatures.items():
 
-        lsh.insert(user, signature)
+        lsh.insert(
+            user,
+            signature
+        )
 
     candidate_pairs = set()
 
+    # Find candidate pairs for each account.
     for user, signature in signatures.items():
 
         candidates = lsh.query(signature)
 
         for candidate in candidates:
 
-            if candidate != user:
+            if candidate == user:
+                continue
 
-                pair = tuple(sorted((user, candidate)))
+            pair = tuple(sorted([user, candidate]))
 
-                candidate_pairs.add(pair)
+            candidate_pairs.add(pair)
 
-    results = []
+    # Verify candidates using exact Jaccard similarity.
+    verified_results = []
 
-    # Verify LSH candidates with exact Jaccard
     for user1, user2 in candidate_pairs:
 
+        pages1 = documents[user1]
+        pages2 = documents[user2]
+
         similarity = jaccard_similarity(
-            documents[user1],
-            documents[user2]
+            pages1,
+            pages2
         )
 
         if similarity >= THRESHOLD:
 
-            shared_pages = len(
-                documents[user1] & documents[user2]
-            )
-
-            results.append({
+            verified_results.append({
                 "user1": user1,
                 "user2": user2,
                 "jaccard": similarity,
-                "shared_pages": shared_pages
+                "shared_pages": len(pages1 & pages2)
             })
 
     elapsed = time.perf_counter() - start
 
-    results_df = pd.DataFrame(results)
-
-    if not results_df.empty:
-
-        results_df = results_df.sort_values(
+    result_df = pd.DataFrame(
+        verified_results,
+        columns=[
+            "user1",
+            "user2",
             "jaccard",
-            ascending=False
-        )
+            "shared_pages"
+        ]
+    )
 
     print(f"LSH candidate pairs: {len(candidate_pairs):,}")
+    print(f"Verified similar pairs: {len(result_df):,}")
 
-    print(f"Verified similar pairs: {len(results_df):,}")
+    print(
+        "LSH execution time "
+        f"(including index and verification): {elapsed:.2f} seconds"
+    )
 
-    print(f"LSH execution time (including index and verification): {elapsed:.2f} seconds")
-
-    return results_df, elapsed, candidate_pairs
+    return result_df, elapsed, candidate_pairs
 
 
-# ============================================================
-# 6. COMPARE JACCARD AND LSH RESULTS
-# ============================================================
+# ---------- comparing Jaccard and LSH ----------
 
 def compare_methods(jaccard_results, lsh_results):
+    """
+    Compare the pairs found by exact Jaccard
+    with the pairs found by LSH.
+    """
 
-    jaccard_pairs = set(
+    exact_pairs = set(
         zip(
             jaccard_results["user1"],
             jaccard_results["user2"]
@@ -280,323 +294,390 @@ def compare_methods(jaccard_results, lsh_results):
         )
     )
 
-    common_pairs = jaccard_pairs & lsh_pairs
+    common_pairs = exact_pairs & lsh_pairs
 
-    missed_pairs = jaccard_pairs - lsh_pairs
+    missed_pairs = exact_pairs - lsh_pairs
 
-    print("\n========== JACCARD VS LSH ==========")
+    if exact_pairs:
+        recall = len(common_pairs) / len(exact_pairs)
+    else:
+        recall = 0.0
 
-    print(f"Jaccard similar pairs: {len(jaccard_pairs):,}")
-
-    print(f"LSH similar pairs: {len(lsh_pairs):,}")
-
-    print(f"Pairs found by both methods: {len(common_pairs):,}")
-
-    print(f"Pairs missed by LSH: {len(missed_pairs):,}")
-
-    recall = (
-        len(common_pairs) / len(jaccard_pairs)
-        if jaccard_pairs
-        else 0
-    )
-
-    print(f"LSH recall compared with exact Jaccard: {recall:.4f}")
-
-    return {
-        "jaccard_pairs": len(jaccard_pairs),
+    comparison = {
+        "jaccard_pairs": len(exact_pairs),
         "lsh_pairs": len(lsh_pairs),
         "common_pairs": len(common_pairs),
         "missed_pairs": len(missed_pairs),
-        "lsh_recall": recall
+        "recall": recall
     }
 
+    print("\n========== JACCARD VS LSH ==========")
 
-# ============================================================
-# 7. CHECK BOT AND SOCKPUPPET LABELS
-# ============================================================
+    print(f"Jaccard similar pairs: {len(exact_pairs):,}")
+    print(f"LSH similar pairs: {len(lsh_pairs):,}")
+    print(f"Pairs found by both methods: {len(common_pairs):,}")
+    print(f"Pairs missed by LSH: {len(missed_pairs):,}")
+
+    print(
+        f"LSH recall compared with exact Jaccard: {recall:.4f}"
+    )
+
+    return comparison
+
+
+# ---------- checking account labels ----------
 
 def check_account_labels(results, lab):
+    """
+    Add bot, harmful and sockmaster information
+    to each LSH pair.
+    """
+
+    results = results.copy()
 
     if results.empty:
 
-        print("\nNo similar pairs available for label analysis.")
+        results["user1_is_bot"] = pd.Series(dtype=bool)
+        results["user2_is_bot"] = pd.Series(dtype=bool)
+        results["user1_label"] = pd.Series(dtype=object)
+        results["user2_label"] = pd.Series(dtype=object)
+        results["user1_sockmaster"] = pd.Series(dtype=object)
+        results["user2_sockmaster"] = pd.Series(dtype=object)
+        results["bot_related"] = pd.Series(dtype=bool)
+        results["harmful_related"] = pd.Series(dtype=bool)
+        results["known_sockpuppet_relationship"] = pd.Series(dtype=bool)
 
-        return results.copy()
+        return results
 
-    label_data = lab.copy()
+    lab = lab.copy()
+    lab.index = lab.index.astype(str)
 
-    # Use account column as index if available
-    if "user" in label_data.columns:
+    # Ensure required label columns exist.
+    if "is_bot" not in lab.columns:
+        lab["is_bot"] = False
 
-        label_data = label_data.set_index("user")
+    if "label" not in lab.columns:
+        lab["label"] = "normal"
 
-    label_data.index = label_data.index.astype(str)
+    if "sockmaster" not in lab.columns:
+        lab["sockmaster"] = None
 
-    # Read bot labels
-    if "is_bot" in label_data.columns:
+    results["user1"] = results["user1"].astype(str)
+    results["user2"] = results["user2"].astype(str)
 
-        bot_map = label_data["is_bot"].to_dict()
-
-    else:
-
-        bot_map = {}
-
-    # Read general account labels
-    if "label" in label_data.columns:
-
-        label_map = (
-            label_data["label"]
-            .fillna("unknown")
-            .astype(str)
-            .str.lower()
-            .to_dict()
-        )
-
-    else:
-
-        label_map = {}
-
-    # Read sockpuppet information
-    if "sockmaster" in label_data.columns:
-
-        sockmaster_map = label_data["sockmaster"].to_dict()
-
-    else:
-
-        sockmaster_map = {}
-
-    output = results.copy()
-
-    output["user1_is_bot"] = (
-        output["user1"].map(bot_map).fillna(False)
+    # Add information for the first account.
+    results["user1_is_bot"] = (
+        results["user1"]
+        .map(lab["is_bot"])
+        .fillna(False)
+        .astype(bool)
     )
 
-    output["user2_is_bot"] = (
-        output["user2"].map(bot_map).fillna(False)
+    results["user1_label"] = (
+        results["user1"]
+        .map(lab["label"])
+        .fillna("normal")
     )
 
-    output["user1_label"] = (
-        output["user1"].map(label_map).fillna("unknown")
+    results["user1_sockmaster"] = (
+        results["user1"]
+        .map(lab["sockmaster"])
     )
 
-    output["user2_label"] = (
-        output["user2"].map(label_map).fillna("unknown")
+    # Add information for the second account.
+    results["user2_is_bot"] = (
+        results["user2"]
+        .map(lab["is_bot"])
+        .fillna(False)
+        .astype(bool)
     )
 
-    output["user1_sockmaster"] = (
-        output["user1"].map(sockmaster_map)
+    results["user2_label"] = (
+        results["user2"]
+        .map(lab["label"])
+        .fillna("normal")
     )
 
-    output["user2_sockmaster"] = (
-        output["user2"].map(sockmaster_map)
+    results["user2_sockmaster"] = (
+        results["user2"]
+        .map(lab["sockmaster"])
     )
 
-    output["bot_related"] = (
-        output["user1_is_bot"].astype(str).str.lower().isin(
-            ["true", "1", "yes"]
-        )
-        |
-        output["user2_is_bot"].astype(str).str.lower().isin(
-            ["true", "1", "yes"]
-        )
+    # Check whether at least one account is a bot.
+    results["bot_related"] = (
+        results["user1_is_bot"]
+        | results["user2_is_bot"]
     )
 
-    output["harmful_related"] = (
-        output["user1_label"].str.contains(
-            "harmful",
-            case=False,
-            na=False
-        )
-        |
-        output["user2_label"].str.contains(
-            "harmful",
-            case=False,
-            na=False
-        )
+    # Check whether at least one account is harmful.
+    results["harmful_related"] = (
+        results["user1_label"].eq("harmful")
+        | results["user2_label"].eq("harmful")
     )
 
-    master1 = output["user1_sockmaster"]
-    master2 = output["user2_sockmaster"]
-
+    # Check known sockpuppet relationships.
     same_master = (
-        master1.notna()
-        & master2.notna()
-        & (master1.astype(str) == master2.astype(str))
+        results["user1_sockmaster"].notna()
+        & results["user2_sockmaster"].notna()
+        & (
+            results["user1_sockmaster"].astype(str)
+            == results["user2_sockmaster"].astype(str)
+        )
     )
 
     user1_is_master = (
-        master2.notna()
-        & (output["user1"].astype(str) == master2.astype(str))
+        results["user2_sockmaster"].notna()
+        & (
+            results["user2_sockmaster"].astype(str)
+            == results["user1"]
+        )
     )
 
     user2_is_master = (
-        master1.notna()
-        & (output["user2"].astype(str) == master1.astype(str))
+        results["user1_sockmaster"].notna()
+        & (
+            results["user1_sockmaster"].astype(str)
+            == results["user2"]
+        )
     )
 
-    output["known_sockpuppet_relationship"] = (
-        same_master | user1_is_master | user2_is_master
+    results["known_sockpuppet_relationship"] = (
+        same_master
+        | user1_is_master
+        | user2_is_master
     )
 
-    return output
+    return results
 
 
-# ============================================================
-# 8. MAIN PROGRAM
-# ============================================================
+# ---------- finding connected groups ----------
 
-def main():
+def find_groups(pairs):
+    """
+    Find connected groups of accounts from LSH pairs.
 
-    overall_start = time.perf_counter()
+    Accounts connected directly or indirectly
+    belong to the same group.
+    """
 
-    print("\n========== LOADING DATA ==========")
+    if pairs.empty:
 
-    edits = load_edits()
+        return pd.DataFrame(
+            columns=["group_id", "user", "group_size"]
+        )
 
-    blocks = load_blocks()
+    adjacency = {}
+
+    for _, row in pairs.iterrows():
+
+        user1 = str(row["user1"])
+        user2 = str(row["user2"])
+
+        adjacency.setdefault(user1, set()).add(user2)
+        adjacency.setdefault(user2, set()).add(user1)
+
+    visited = set()
+    groups = []
+    group_id = 0
+
+    for user in adjacency:
+
+        if user in visited:
+            continue
+
+        group_id += 1
+
+        stack = [user]
+        component = []
+
+        visited.add(user)
+
+        while stack:
+
+            current = stack.pop()
+
+            component.append(current)
+
+            for neighbour in adjacency[current]:
+
+                if neighbour not in visited:
+
+                    visited.add(neighbour)
+                    stack.append(neighbour)
+
+        group_size = len(component)
+
+        for account in component:
+
+            groups.append({
+                "group_id": group_id,
+                "user": account,
+                "group_size": group_size
+            })
+
+    return pd.DataFrame(groups)
+
+
+# ---------- running the complete pipeline ----------
+
+def run_lsh(edits, lab=None, pipeline_start=None):
+    """
+    Run the complete Jaccard and MinHash-LSH analysis.
+
+    Results are returned in memory.
+    No files are saved.
+    """
+
+    if pipeline_start is None:
+        pipeline_start = time.perf_counter()
+
+    # Build labels if they were not provided.
+    if lab is None:
+
+        blocks = load_blocks()
+
+        lab = labels.build_labels(
+            edits,
+            blocks
+        )
 
     print(f"Edit records: {len(edits):,}")
-
-    # Existing classification from labels.py
-    lab = labels.build_labels(edits, blocks)
-
     print(f"Label records: {len(lab):,}")
 
-    # Prepare account page sets
+    # Prepare account page sets.
     documents = prepare_documents(edits)
 
-    # --------------------------------------------------------
-    # Exact Jaccard
-    # --------------------------------------------------------
+    print(f"Accounts analysed: {len(documents):,}")
 
-    jaccard_results, jaccard_time = find_jaccard_pairs(
-        documents
+    if len(documents) < 2:
+        raise ValueError(
+            "Not enough accounts with the required number "
+            "of edited pages to compare."
+        )
+
+    # Run exact Jaccard comparison.
+    print("\nRunning exact Jaccard comparison...")
+
+    jaccard_results, jaccard_time = (
+        find_jaccard_pairs(documents)
     )
 
-    # --------------------------------------------------------
-    # MinHash signatures
-    # --------------------------------------------------------
+    # Create MinHash signatures.
+    print("\nCreating MinHash signatures...")
 
-    signatures, signature_time = create_minhash_signatures(
-        documents
+    signatures, minhash_time = (
+        create_minhash_signatures(documents)
     )
 
-    # --------------------------------------------------------
-    # LSH
-    # --------------------------------------------------------
+    # Run LSH comparison.
+    print("\nRunning LSH comparison...")
 
-    lsh_results, lsh_time, candidate_pairs = find_lsh_pairs(
-        signatures,
-        documents
+    lsh_results, lsh_time, candidate_pairs = (
+        find_lsh_pairs(
+            signatures,
+            documents
+        )
     )
 
-    # --------------------------------------------------------
-    # Compare methods
-    # --------------------------------------------------------
-
+    # Compare both methods.
     comparison = compare_methods(
         jaccard_results,
         lsh_results
     )
 
-    # --------------------------------------------------------
-    # Check bots and sockpuppets
-    # --------------------------------------------------------
-
+    # Add account labels to LSH results.
     labelled_results = check_account_labels(
         lsh_results,
         lab
     )
 
+    # Count bot, harmful and sockpuppet-related pairs.
+    bot_pairs = int(labelled_results["bot_related"].sum())
+
+    harmful_pairs = int(
+        labelled_results["harmful_related"].sum()
+    )
+
+    sockpuppet_pairs = int(
+        labelled_results[
+            "known_sockpuppet_relationship"
+        ].sum()
+    )
+
     print("\n========== BOT AND SOCKPUPPET RESULTS ==========")
 
-    if not labelled_results.empty:
+    print(f"Pairs involving bots: {bot_pairs:,}")
+    print(f"Pairs involving harmful accounts: {harmful_pairs:,}")
 
-        print(
-            "Pairs involving bots: "
-            f"{labelled_results['bot_related'].sum():,}"
-        )
-
-        print(
-            "Pairs involving harmful accounts: "
-            f"{labelled_results['harmful_related'].sum():,}"
-        )
-
-        print(
-            "Pairs with known sockpuppet relationships: "
-            f"{labelled_results['known_sockpuppet_relationship'].sum():,}"
-        )
-
-    # --------------------------------------------------------
-    # Save results
-    # --------------------------------------------------------
-
-    jaccard_results.to_csv(
-        os.path.join(OUTPUT_DIR, "jaccard_similar_pairs.csv"),
-        index=False
+    print(
+        f"Pairs with known sockpuppet relationships: "
+        f"{sockpuppet_pairs:,}"
     )
 
-    lsh_results.to_csv(
-        os.path.join(OUTPUT_DIR, "lsh_similar_pairs.csv"),
-        index=False
-    )
+    # Find connected groups.
+    groups = find_groups(lsh_results)
 
-    labelled_results.to_csv(
-        os.path.join(OUTPUT_DIR, "lsh_pairs_with_labels.csv"),
-        index=False
-    )
+    # Calculate total execution time.
+    total_time = time.perf_counter() - pipeline_start
 
-    # --------------------------------------------------------
-    # Save comparison summary
-    # --------------------------------------------------------
-
-    summary = pd.DataFrame([
-        {
-            "method": "Exact Jaccard",
-            "execution_time_seconds": jaccard_time,
-            "similar_pairs": len(jaccard_results)
-        },
-        {
-            "method": "LSH (including MinHash signatures)",
-            "execution_time_seconds": signature_time + lsh_time,
-            "similar_pairs": len(lsh_results)
-        }
-    ])
-
-    summary.to_csv(
-        os.path.join(OUTPUT_DIR, "method_comparison.csv"),
-        index=False
-    )
-
-    # --------------------------------------------------------
-    # Final summary
-    # --------------------------------------------------------
-
-    overall_time = time.perf_counter() - overall_start
+    timing = {
+        "jaccard": jaccard_time,
+        "minhash": minhash_time,
+        "lsh": lsh_time,
+        "total": total_time
+    }
 
     print("\n========== FINAL SUMMARY ==========")
 
     print(f"Accounts analysed: {len(documents):,}")
-
     print(f"Jaccard similar pairs: {len(jaccard_results):,}")
-
     print(f"LSH similar pairs: {len(lsh_results):,}")
-
     print(f"LSH candidate pairs: {len(candidate_pairs):,}")
 
     print(f"Jaccard execution time: {jaccard_time:.2f} seconds")
-
-    print(f"MinHash signature creation: {signature_time:.2f} seconds")
-
+    print(f"MinHash signature creation: {minhash_time:.2f} seconds")
     print(f"LSH execution time: {lsh_time:.2f} seconds")
-
-    print(f"Total execution time: {overall_time:.2f} seconds")
-
-    print(f"Results saved in: {OUTPUT_DIR}/")
+    print(f"Total execution time: {total_time:.2f} seconds")
 
     print("\nAnalysis completed.")
 
+    return {
+        "scores": labelled_results,
+        "groups": groups,
+        "pairs": lsh_results,
+        "jaccard": jaccard_results,
+        "comparison": comparison,
+        "documents": documents,
+        "signatures": signatures,
+        "candidate_pairs": candidate_pairs,
+        "timing": timing
+    }
+
+
+# ---------- run from terminal ----------
 
 if __name__ == "__main__":
 
-    main()
+    pipeline_start = time.perf_counter()
+
+    print("\n========== LOADING DATA ==========")
+
+    edits = load_edits()
+    blocks = load_blocks()
+
+    print(f"Edit records: {len(edits):,}")
+    print(f"Block records: {len(blocks):,}")
+
+    lab = labels.build_labels(
+        edits,
+        blocks
+    )
+
+    print("\nAccount label counts:")
+    print(lab["label"].value_counts().to_string())
+
+    results = run_lsh(
+        edits,
+        lab,
+        pipeline_start=pipeline_start
+    )
