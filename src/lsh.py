@@ -1,13 +1,4 @@
-<<<<<<< HEAD
-"""MinHash + Locality-Sensitive Hashing (LSH):
-Find Wikipedia accounts that edit almost the same pages.
-Usage:
-    from src.load import load_edits
-    from src.lsh import run_lsh, score_accounts, find_groups
-=======
-
 """ Find Wikipedia accounts that edit similar pages using MinHash and LSH."""
->>>>>>> 94162b4 (Update LSH implementation)
 
 import time
 from itertools import combinations
@@ -22,7 +13,7 @@ from src import labels
 # ---------- settings ----------
 
 NUM_PERM = 128
-THRESHOLD = 0.10
+THRESHOLD = 0.30
 MIN_PAGES = 3
 ARTICLE_NAMESPACE = 0
 
