@@ -207,7 +207,7 @@ def test_compare_methods():
     assert summary["common_pairs"] == 2
     assert summary["missed_pairs"] == 1
 
-    assert summary["lsh_recall"] == pytest.approx(2 / 3)
+    assert summary["recall"] == pytest.approx(2 / 3)
 
 
 # ============================================================
@@ -228,7 +228,7 @@ def test_check_account_labels():
         "is_bot": [True, False, False],
         "label": ["bot", "normal", "harmful"],
         "sockmaster": [None, "User_B", None]
-    })
+    }).set_index("user")
 
     output = lsh.check_account_labels(
         results,
@@ -260,7 +260,7 @@ def test_label_columns_are_created():
         "is_bot": [True, False],
         "label": ["bot", "normal"],
         "sockmaster": [None, None]
-    })
+    }).set_index("user")
 
     output = lsh.check_account_labels(
         results,
