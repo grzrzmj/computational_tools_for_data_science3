@@ -14,7 +14,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .features import ALL_FEATURES, LOG_FEATURES
+from .config import PROCESSED
+
+from .features import ALL_FEATURES, BEHAVIOR_FEATURES, LOG_FEATURES, build_features
 
 EULER_GAMMA = 0.5772156649015329
 
@@ -207,3 +209,15 @@ def score_accounts(
     )
     scores = model.fit_score(X)
     return pd.Series(scores, index=feats.index, name="iso_score")
+
+
+def run_and_save(edits):
+    """Score every account and save to data/processed for final.ipynb.
+    Main result uses behaviour features only; "isoforest_all" adds is_temp and reverted_rate."""
+    from .evaluate import save_scores
+    feats = build_features(edits)
+    feats.to_csv(PROCESSED / "features.csv")
+    scores = score_accounts(feats, cols=BEHAVIOR_FEATURES)
+    save_scores("isoforest", scores)
+    save_scores("isoforest_all", score_accounts(feats))
+    return scores

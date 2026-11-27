@@ -23,7 +23,7 @@ import pandas as pd
 from datasketch import MinHash, MinHashLSH
 
 from src.load import load_edits, load_blocks
-from src import label
+from src import labels
 
 # PARAMETERS
 NUM_PERM = 128
@@ -34,8 +34,8 @@ THRESHOLD = 0.10
 # Minimum number of unique pages per account
 MIN_PAGES = 3
 
-OUTPUT_DIR = "results"
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+from src.config import PROCESSED
+OUTPUT_DIR = PROCESSED   # data/processed
 
 # 1. LOAD AND PREPARE DATA
 
@@ -416,6 +416,16 @@ def check_account_labels(results, lab):
 
     return output
     
+def run_and_save(edits):
+    """Run MinHash + LSH and save the similar pairs to data/processed for final.ipynb."""
+    documents = prepare_documents(edits)
+    signatures, _ = create_minhash_signatures(documents)
+    pairs, _, _ = find_lsh_pairs(signatures, documents)
+    pairs.to_csv(PROCESSED / "lsh_pairs.csv", index=False)
+    print(f"Saved {len(pairs):,} pairs to data/processed/lsh_pairs.csv")
+    return pairs
+
+
 # 8. MAIN PROGRAM
 
 def main():

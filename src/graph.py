@@ -229,3 +229,15 @@ def sock_cohesion(scores, lab, n_random=1000, seed=0):
            "same_group": same / total if total else np.nan, "random": float(np.mean(a == b))}
     print(out)
     return out
+
+
+def run_and_save(edits, lab, day=None):
+    """Build the graph, run Louvain and save scores and groups to data/processed for final.ipynb."""
+    from .evaluate import save_scores, save_groups
+    G = build_graph(edits, day=day)
+    groups = louvain(G)
+    print(f"Louvain: {len(groups):,} groups, modularity {modularity(G, groups):.3f}")
+    scores = account_scores(G, groups, lab)
+    save_scores("graph", scores["score"])
+    save_groups("louvain", groups)
+    return G, groups, scores

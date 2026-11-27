@@ -9,6 +9,10 @@ def test_reason_category():
     assert labels.reason_category("{{uw-spamublock}}") == "spam"
     assert labels.reason_category("[[WP:Edit warring|Edit warring]]") == "disruptive"
     assert labels.reason_category("{{uw-ublock}}") == "username"
+    assert labels.reason_category("[[WP:Blocking policy#Evasion of blocks|Block evasion]]") == "sock"
+    assert labels.reason_category("Repeatedly triggering the [[WP:Edit filter|Edit filter]]") == "disruptive"
+    assert labels.reason_category("Running a [[WP:BOT|bot script]] without [[WP:BRFA|approval]]") == "unapproved_bot"
+    assert labels.reason_category("self-requested [[Special:Diff/1360527834]]") == "self"
     assert labels.reason_category("something else") == "other"
 
 

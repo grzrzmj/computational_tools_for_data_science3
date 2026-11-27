@@ -27,13 +27,16 @@ from .config import API_URL, PROCESSED, USER_AGENT
 
 # block reason -> category. the first match wins.
 CATEGORIES = [
-    ("sock",       r"sock|multiple accounts|checkuser|evad|long-term abuse|\bLTA\b"),
-    ("spam",       r"spam|advertis|promot|soablock"),
+    ("self",       r"self-requested"),                                  # the user asked to be blocked
+    ("unapproved_bot", r"bot script|\bBRFA\b|unapproved bot"),              # a bot running without approval
+    ("sock",       r"sock|multiple accounts|checkuser|evad|evasion|long-term abuse|\bLTA\b"),
+    ("spam",       r"spam|advertis|promot|soablock|paid editing|WP:PAID"),
     ("vandal",     r"vandal|vblock"),
-    ("disruptive", r"disrupt|edit warring|ewblock|3RR|harass|NOTHERE|not here to"),
+    ("disruptive", r"disrupt|edit warring|ewblock|3RR|three-revert|harass|NOTHERE|not here to"
+                   r"|edit filter|unsourced|unconstructive|removal of content"),
     ("username",   r"username|ublock"),
 ]
-NOT_HARMFUL = {"username"}      # blocked because of the account name
+NOT_HARMFUL = {"username", "self"}   # blocked because of the account name, or at the user's own request
 
 REVERT = re.compile(r"(?i)\b(?:undid|revert)")
 REVERTED_USER = re.compile(r"by \[\[Special:Contrib(?:utions|s)/([^|\]]+)")
