@@ -647,6 +647,17 @@ def run_lsh(edits, lab=None, pipeline_start=None):
 
 # ---------- run from terminal ----------
 
+def run_and_save(edits):
+    """Run MinHash + LSH (without the brute-force comparison) and save the similar pairs
+    to data/processed/lsh_pairs.csv for final.ipynb."""
+    from src.config import PROCESSED
+    documents = prepare_documents(edits)
+    signatures, _ = create_minhash_signatures(documents)
+    pairs, _, _ = find_lsh_pairs(signatures, documents)
+    pairs.to_csv(PROCESSED / "lsh_pairs.csv", index=False)
+    print(f"Saved {len(pairs):,} pairs to data/processed/lsh_pairs.csv")
+    return pairs
+
 if __name__ == "__main__":
 
     pipeline_start = time.perf_counter()
