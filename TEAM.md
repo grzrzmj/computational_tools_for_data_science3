@@ -44,9 +44,9 @@ Everyone writes the discussion of their own part.
 - [x] Run `fetch_sock_categories` to find sockpuppet families
 - [x] Run `fetch_block_status` (26 Nov)
 - [x] Make `data/sample/` for the graders
-- [ ] Swastika: last changes to `lsh.py`; then rerun `final.ipynb`
-- [ ] Check the 20 most suspicious unlabelled accounts by hand (last cell of `final.ipynb`)
-- [ ] Final run of `final.ipynb` on the full week, saved with outputs
+- [x] Swastika: last changes to `lsh.py`; then rerun `final.ipynb`
+- [x] Check the 20 most suspicious unlabelled accounts by hand (last cell of `final.ipynb`)
+- [x] Final run of `final.ipynb` on the full week, saved with outputs
 
 ## Contribution log (required in the submission)
 
