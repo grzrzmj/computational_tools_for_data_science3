@@ -6,9 +6,9 @@ from itertools import combinations
 import pandas as pd
 from datasketch import MinHash, MinHashLSH
 
+
 from src.load import load_edits, load_blocks
 from src import labels
-
 
 # ---------- settings ----------
 
