@@ -74,3 +74,11 @@ def test_save_and_read(tmp_path, monkeypatch):
     groups = [{"A", "B Name"}, {"C"}]
     evaluate.save_groups("m", groups)
     assert sorted(map(sorted, evaluate.read_groups("m"))) == sorted(map(sorted, groups))
+
+
+def test_ties_do_not_favour_any_order():
+    y = [1, 0, 0, 0]
+    s = [1, 1, 1, 1]                                            # everything tied
+    assert evaluate.precision_at_k(y, s, 2) == pytest.approx(0.5 / 2)
+    assert evaluate.average_precision(y, s) == pytest.approx(0.25)
+    assert evaluate.roc_auc(y, s) == 0.5

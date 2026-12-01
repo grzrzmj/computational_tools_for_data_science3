@@ -3,16 +3,29 @@
 Colours: labels are always bot = blue, harmful = orange, normal = grey;
 methods are always Isolation Forest = blue, LSH = orange, Graph = green, Combined = yellow.
 """
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 import pandas as pd
+
+from .config import ROOT
+from .evaluate import expected_cumulative_hits
 
 LABEL_COLORS = {"bot": "#257de0", "harmful": "#f47230", "normal": "#b3b3b3"}
 METHOD_COLORS = {"Isolation Forest": "#257de0", "LSH": "#f47230", "Graph": "#00b894", "Combined": "#f2a600"}
 TEXT = "#191919"
 MUTED = "#666666"
 GRID = "#e5e5e5"
+
+SAVE_DIR = ROOT / "figures"   # every figure is saved here as PDF; set to None to switch off
+
+
+def _save(fig, name):
+    if SAVE_DIR is not None:
+        Path(SAVE_DIR).mkdir(exist_ok=True)
+        fig.savefig(Path(SAVE_DIR) / f"{name}.pdf", bbox_inches="tight")
 
 
 def style():
@@ -57,6 +70,7 @@ def edits_per_day(edits):
     ax.legend(title=None, ncol=2, loc="lower right", bbox_to_anchor=(1, 1.0))
     ax.grid(axis="x", visible=False)
     ax.yaxis.set_major_formatter(lambda v, _: f"{v / 1000:.0f}k")
+    _save(fig, "edits_per_day")
     return fig, per_day
 
 
@@ -75,6 +89,7 @@ def accounts_vs_edits(edits, lab):
         ax.xaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
     axes[0].invert_yaxis()
     fig.tight_layout()
+    _save(fig, "accounts_vs_edits")
     return fig
 
 
@@ -87,6 +102,7 @@ def block_categories(lab, not_harmful=("username", "self")):
         ax.text(v + counts.max() * 0.01, y, f"{v:,}", va="center", color=TEXT, fontsize=7.5)
     ax.set(title="Blocked accounts by reason (grey: not counted as harmful)", xlabel="Accounts")
     ax.grid(axis="y", visible=False)
+    _save(fig, "block_categories")
     return fig
 
 
@@ -105,6 +121,7 @@ def score_by_label(scores, lab, title="Isolation Forest score by label", xlabel=
                     color=LABEL_COLORS[label], label=f"{label} ({len(x):,})")
     ax.set(title=title, xlabel=xlabel, ylabel="Share of accounts")
     ax.legend()
+    _save(fig, "isoforest_scores")
     return fig
 
 
@@ -132,6 +149,7 @@ def feature_by_label(feats, lab, columns, log=()):
                  fontsize=9.5)
     fig.tight_layout()
     fig.subplots_adjust(top=0.75)
+    _save(fig, "features_by_label")
     return fig
 
 
@@ -147,6 +165,7 @@ def s_curve(b, r, threshold):
     ax.text(threshold + 0.02, 0.05, f"threshold {threshold}", color=MUTED, fontsize=7.5)
     ax.set(title=f"LSH S-curve (b = {b} bands, r = {r} rows)", xlabel="Jaccard similarity of two accounts",
            ylabel="P(candidate pair)", xlim=(0, 1), ylim=(0, 1.02))
+    _save(fig, "lsh_s_curve")
     return fig
 
 
@@ -168,6 +187,7 @@ def harmful_share_by_similarity(pairs, lab, bins=(0.1, 0.2, 0.3, 0.5, 0.7, 1.0))
            ylabel="Pairs with a harmful account", ylim=(0, min(1, t["share"].max() * 1.35 + 0.05)))
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
     ax.grid(axis="x", visible=False)
+    _save(fig, "lsh_similarity")
     return fig, t
 
 
@@ -184,6 +204,7 @@ def community_scatter(summary, base_rate):
     ax.set(xscale="log", title="Louvain communities: size vs harmful share", xlabel="Accounts in community (log)",
            ylabel="Harmful accounts")
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+    _save(fig, "community_scatter")
     return fig
 
 
@@ -203,6 +224,7 @@ def draw_community(G, members, lab, title, seed=0):
     ax.set_title(title)
     ax.legend(loc="lower left", fontsize=7)
     ax.axis("off")
+    _save(fig, "community")
     return fig
 
 
@@ -222,6 +244,7 @@ def sock_families(group_report):
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
     ax.grid(axis="x", visible=False)
     ax.legend(fontsize=7, loc="upper left")
+    _save(fig, "sock_families")
     return fig
 
 
@@ -233,10 +256,12 @@ def roc_curves(scores, lab):
     for ax, target in zip(axes, ["bot", "harmful"]):
         y = (lab["label"] == target).to_numpy()
         for name, s in scores.items():
-            order = np.argsort(-_scores_on(s, lab.index).to_numpy(), kind="stable")
-            hits = y[order]
-            tpr = np.r_[0, np.cumsum(hits) / hits.sum()]
-            fpr = np.r_[0, np.cumsum(~hits) / (~hits).sum()]
+            v = _scores_on(s, lab.index).to_numpy()
+            order = np.argsort(-v, kind="stable")
+            hits, vs = y[order], v[order]
+            ends = np.r_[np.flatnonzero(vs[1:] != vs[:-1]), len(vs) - 1]   # one point per distinct score
+            tpr = np.r_[0, np.cumsum(hits)[ends] / hits.sum()]
+            fpr = np.r_[0, np.cumsum(~hits)[ends] / (~hits).sum()]
             auc = np.trapezoid(tpr, fpr)
             ax.plot(fpr, tpr, color=METHOD_COLORS.get(name, MUTED), linewidth=1.4, label=f"{name} ({auc:.2f})")
         ax.plot([0, 1], [0, 1], color=MUTED, linestyle=":", linewidth=1)
@@ -245,6 +270,7 @@ def roc_curves(scores, lab):
         ax.legend(title="method (ROC-AUC)", fontsize=7, title_fontsize=7, loc="lower right")
     axes[0].set_ylabel("True positive rate")
     fig.tight_layout()
+    _save(fig, "roc")
     return fig
 
 
@@ -254,11 +280,12 @@ def precision_at_k(scores, lab, target="harmful", k_max=1000):
     k = np.arange(1, k_max + 1)
     fig, ax = plt.subplots(figsize=(6, 2.8))
     for name, s in scores.items():
-        order = np.argsort(-_scores_on(s, lab.index).to_numpy(), kind="stable")[:k_max]
-        ax.plot(k, np.cumsum(y[order]) / k, color=METHOD_COLORS.get(name, MUTED), linewidth=1.4, label=name)
+        hits = expected_cumulative_hits(y, _scores_on(s, lab.index).to_numpy())[:k_max]
+        ax.plot(k, hits / k, color=METHOD_COLORS.get(name, MUTED), linewidth=1.4, label=name)
     ax.axhline(y.mean(), color=MUTED, linestyle="--", linewidth=1, label=f"all accounts ({y.mean():.1%})")
     ax.set(xscale="log", title=f"Share of {target} accounts among the k most suspicious",
            xlabel="k (log scale)", ylabel="Precision@k", ylim=(0, 1.02))
     ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
     ax.legend(fontsize=7)
+    _save(fig, f"precision_at_k_{target}")
     return fig

@@ -65,22 +65,44 @@ def roc_auc(y, s):
     return float((ranks[y].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
 
 
+def expected_cumulative_hits(y, s):
+    """Expected number of positives among the k highest scores, for k = 1..n.
+    Accounts with equal scores are treated as being in random order, so ties do not
+    favour any method (many accounts share a score, e.g. every account LSH does not score)."""
+    y = np.asarray(y, dtype=bool)
+    s = np.asarray(s, dtype=float)
+    order = np.argsort(-s, kind="stable")
+    ys, ss = y[order], s[order]
+    starts = np.r_[0, np.flatnonzero(ss[1:] != ss[:-1]) + 1]      # first position of each tie group
+    ends = np.r_[starts[1:], len(ss)]
+    hits = np.empty(len(ss))
+    done = 0.0
+    for a, b in zip(starts, ends):
+        rate = ys[a:b].mean()
+        hits[a:b] = done + rate * np.arange(1, b - a + 1)
+        done += ys[a:b].sum()
+    return hits
+
+
 def average_precision(y, s):
-    """Mean precision at each positive account, going down the ranking.
+    """Area under the precision-recall curve, with one point per distinct score.
     Equals the share of positives for a random ranking, 1.0 = perfect."""
     y = np.asarray(y, dtype=bool)
     if y.sum() == 0:
         return np.nan
-    order = np.argsort(-np.asarray(s, dtype=float), kind="stable")
-    hits = y[order]
-    precision = np.cumsum(hits) / np.arange(1, len(hits) + 1)
-    return float(precision[hits].mean())
+    s = np.asarray(s, dtype=float)
+    order = np.argsort(-s, kind="stable")
+    ys, ss = y[order], s[order]
+    ends = np.r_[np.flatnonzero(ss[1:] != ss[:-1]), len(ss) - 1]   # last position of each tie group
+    tp = np.cumsum(ys)[ends]
+    precision = tp / (ends + 1)
+    recall = tp / y.sum()
+    return float(np.sum(np.diff(np.r_[0, recall]) * precision))
 
 
 def precision_at_k(y, s, k):
-    """Share of positives among the k highest-scoring accounts."""
-    order = np.argsort(-np.asarray(s, dtype=float), kind="stable")
-    return float(np.asarray(y, dtype=bool)[order[:k]].mean())
+    """Share of positives among the k highest-scoring accounts (ties in random order)."""
+    return float(expected_cumulative_hits(y, s)[k - 1] / k)
 
 
 # ---------- methods that score accounts ----------

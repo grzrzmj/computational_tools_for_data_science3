@@ -5,5 +5,7 @@ __pycache__/
 .pytest_cache/
 
 data/raw/
-data/processed/
+# labels.csv is kept in git: it was built from the Wikipedia API on 26 Nov and cannot be rebuilt the same way
+data/processed/*
+!data/processed/labels.csv
 results/
