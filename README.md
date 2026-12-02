@@ -9,19 +9,27 @@ account blocks are the labels we check our methods against.
 
 ## How to run
 
+Everything needed is in this repository, including the collected data (`data/raw/`, one file per day)
+and the labels (`data/processed/labels.csv`).
+
 ```bash
+git clone https://github.com/grzrzmj/computational_tools_for_data_science3.git
+cd computational_tools_for_data_science3
 pip install -r requirements.txt
 python -m pytest tests/          # all tests should pass
 ```
 
-Then open `notebooks/final.ipynb` and run all cells. By default it runs on the one-day sample in
-`data/sample/`, so it works without the full data.
+Then open `notebooks/final.ipynb` and run all cells. It runs on the full week and recomputes every
+result from `data/raw/` and `labels.csv` in a few minutes. Figures are saved to `figures/`.
 
-With the full week in `data/raw/`: set `USE_SAMPLE = False` in the notebook. Set `RECOMPUTE = False`
-to read saved results from `data/processed/` instead of recomputing them.
+Options in the first cell of the notebook:
+* `USE_SAMPLE = True`: run on one day (`data/sample/`) instead of the full week, for a quick check.
+* `RECOMPUTE = False`: read saved results from `data/processed/` instead of recomputing them.
 
-To collect the data again (the stream only keeps about a week of history):
-`python -m src.collect`. To rebuild the labels, see the docstring of `src/labels.py`.
+`labels.csv` was built on 26 November 2026 from the Wikipedia API (block status and sockpuppet
+categories). Rebuilding it later gives different labels, because accounts keep being blocked; see
+the docstring of `src/labels.py`. The data stream only keeps about a week of history, so the data
+cannot be collected again for the same period (`python -m src.collect` collects a new period).
 
 ## Project structure
 

@@ -8,3 +8,4 @@ matplotlib
 datasketch
 mmh3
 pytest
+jupyter

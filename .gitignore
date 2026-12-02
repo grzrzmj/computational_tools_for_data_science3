@@ -4,7 +4,7 @@ __pycache__/
 .ipynb_checkpoints/
 .pytest_cache/
 
-data/raw/
+data/raw/.checkpoint
 # labels.csv is kept in git: it was built from the Wikipedia API on 26 Nov and cannot be rebuilt the same way
 data/processed/*
 !data/processed/labels.csv
