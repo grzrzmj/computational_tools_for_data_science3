@@ -36,26 +36,26 @@ cannot be collected again for the same period (`python -m src.collect` collects 
 ```
 computational_tools_for_data_science3/
 ├── README.md
-├── TEAM.md                roles, deadlines, data summary, decisions, contribution log
-├── requirements.txt       python packages
+├── TEAM.md                    roles, deadlines, data summary, decisions, contribution log
+├── requirements.txt           python packages
 ├── .gitignore
 ├── data/
-│   ├── raw/               the collected week (not in git)
-│   ├── processed/         labels and saved results (not in git)
-│   └── sample/            one day (12 Nov) for the graders (in git)
+│   ├── raw/                   the collected week (not in git)
+│   ├── processed/             labels and saved results (not in git)
+│   └── sample/                one day (12 Nov) for the graders (in git)
 ├── notebooks/
-│   ├── final.ipynb        submission notebook, calls code in src/
-│   └── inspection.ipynb   for checking things
+│   └── final.ipynb            submission notebook, calls code in src/
+│   └── graph_analysis.ipynb   additional notebook with graph clustering results
 ├── src/
-│   ├── collect.py         collect edits and blocks from Wikimedia EventStreams
-│   ├── config.py          paths and settings
-│   ├── load.py            read and clean the collected data
-│   ├── labels.py          bot / harmful / normal label per account, sockpuppet families
-│   ├── features.py        behaviour features per account
-│   ├── isoforest.py       Isolation Forest, our own implementation   <- outside the course
-│   ├── lsh.py             MinHash + LSH to find similar accounts     <- course: similar items
-│   ├── graph.py           co-edit graph, our own Louvain             <- course: graph clustering
-│   ├── evaluate.py        scores every method against the labels; saves and reads results
-│   └── plots.py           the figures in final.ipynb
-└── tests/                 pytest tests, one file per module
+│   ├── collect.py             collect edits and blocks from Wikimedia EventStreams
+│   ├── config.py              paths and settings
+│   ├── load.py                read and clean the collected data
+│   ├── labels.py              bot / harmful / normal label per account, sockpuppet families
+│   ├── features.py            behaviour features per account
+│   ├── isoforest.py           Isolation Forest, our own implementation   <- outside the course
+│   ├── lsh.py                 MinHash + LSH to find similar accounts     <- course: similar items
+│   ├── graph.py               co-edit graph, our own Louvain             <- course: graph clustering
+│   ├── evaluate.py            scores every method against the labels; saves and reads results
+│   └── plots.py               the figures in final.ipynb
+└── tests/                     pytest tests, one file per module
 ```
